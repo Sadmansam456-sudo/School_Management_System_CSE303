@@ -31,19 +31,19 @@ ON CONFLICT (subject_id) DO NOTHING;
 INSERT INTO student
     (student_id, full_name, dob, gender, address, admission_date, status, class_id)
 VALUES
-    (2510006, 'Rahim Ahmed', '2013-05-12', 'Male', 'Mirpur, Dhaka', '2025-01-10', 'Active', 1),
-    (2510007, 'Nusrat Jahan', '2012-08-20', 'Female', 'Uttara, Dhaka', '2025-01-12', 'Active', 2),
-    (2510008, 'Tanvir Hasan', '2011-03-15', 'Male', 'Dhanmondi, Dhaka', '2024-01-15', 'Active', 3),
-    (2510009, 'Ayesha Akter', '2010-11-25', 'Female', 'Mohammadpur, Dhaka', '2024-01-20', 'Active', 4),
-    (2510010, 'Sakib Hossain', '2009-07-08', 'Male', 'Banani, Dhaka', '2023-01-10', 'Active', 5)
+    (2211120, 'Rahim Ahmed', '2013-05-12', 'Male', 'Mirpur, Dhaka', '2022-01-10', 'Active', 1),
+    (2321121, 'Nusrat Jahan', '2012-08-20', 'Female', 'Uttara, Dhaka', '2023-05-12', 'Active', 2),
+    (2431122, 'Tanvir Hasan', '2011-03-15', 'Male', 'Dhanmondi, Dhaka', '2024-09-15', 'Active', 3),
+    (2511123, 'Ayesha Akter', '2010-11-25', 'Female', 'Mohammadpur, Dhaka', '2025-01-20', 'Active', 4),
+    (2521124, 'Sakib Hossain', '2009-07-08', 'Male', 'Banani, Dhaka', '2025-05-10', 'Active', 5)
 ON CONFLICT (student_id) DO NOTHING;
 
 INSERT INTO guardian (student_id, guardian_name, guardian_phone) VALUES
-    (2510006, 'Abdul Karim', '+880 1700-001006'),
-    (2510007, 'Mizanur Rahman', '+880 1700-001007'),
-    (2510008, 'Jamal Uddin', '+880 1700-001008'),
-    (2510009, 'Abdul Hakim', '+880 1700-001009'),
-    (2510010, 'Rafiqul Islam', '+880 1700-001010')
+    (2211120, 'Abdul Karim', '+880 1700-001006'),
+    (2321121, 'Mizanur Rahman', '+880 1700-001007'),
+    (2431122, 'Jamal Uddin', '+880 1700-001008'),
+    (2511123, 'Abdul Hakim', '+880 1700-001009'),
+    (2521124, 'Rafiqul Islam', '+880 1700-001010')
 ON CONFLICT (student_id, guardian_name) DO NOTHING;
 
 INSERT INTO teacher_class (teacher_id, class_id) VALUES
@@ -52,11 +52,11 @@ INSERT INTO teacher_class (teacher_id, class_id) VALUES
 ON CONFLICT (teacher_id, class_id) DO NOTHING;
 
 INSERT INTO attendance_record (student_id, class_id, attendance_date, attendance_status) VALUES
-    (2510006, 1, '2026-11-30', 'Present'),
-    (2510007, 2, '2026-11-30', 'Absent'),
-    (2510008, 3, '2026-11-30', 'Present'),
-    (2510009, 4, '2026-11-30', 'Late'),
-    (2510010, 5, '2026-11-30', 'Present')
+    (2211120, 1, '2026-11-30', 'Present'),
+    (2321121, 2, '2026-11-30', 'Absent'),
+    (2431122, 3, '2026-11-30', 'Present'),
+    (2511123, 4, '2026-11-30', 'Late'),
+    (2521124, 5, '2026-11-30', 'Present')
 ON CONFLICT (student_id, attendance_date) DO NOTHING;
 
 INSERT INTO examination
@@ -77,21 +77,21 @@ ON CONFLICT (assignment_id) DO NOTHING;
 INSERT INTO result
     (result_id, student_id, exam_id, subject_id, marks_obtained, grade, gpa, remarks)
 VALUES
-    (601, 2510006, 501, 301, 85.00, 'A', 4.00, 'Excellent'),
-    (602, 2510007, 502, 302, 78.00, 'A-', 3.70, 'Very Good'),
-    (603, 2510008, 503, 303, 72.00, 'A-', 3.70, 'Very Good'),
-    (604, 2510009, 504, 304, 90.00, 'A+', 5.00, 'Outstanding'),
-    (605, 2510010, 505, 305, 65.00, 'B', 3.00, 'Good')
+    (601, 2211120, 501, 301, 85.00, 'A', 4.00, 'Excellent'),
+    (602, 2321121, 502, 302, 78.00, 'A-', 3.70, 'Very Good'),
+    (603, 2431122, 503, 303, 72.00, 'A-', 3.70, 'Very Good'),
+    (604, 2511123, 504, 304, 90.00, 'A+', 5.00, 'Outstanding'),
+    (605, 2521124, 505, 305, 65.00, 'B', 3.00, 'Good')
 ON CONFLICT (result_id) DO NOTHING;
 
 INSERT INTO fee_payment
     (payment_id, student_id, fee_type, amount, payment_date, payment_status)
 VALUES
-    (701, 2510006, 'Tuition Fee', 5000.00, '2026-01-05', 'Paid'),
-    (702, 2510007, 'Admission Fee', 3000.00, '2026-01-06', 'Paid'),
-    (703, 2510008, 'Tuition Fee', 5000.00, '2026-02-05', 'Pending'),
-    (704, 2510009, 'Exam Fee', 1500.00, '2026-03-01', 'Paid'),
-    (705, 2510010, 'Tuition Fee', 5000.00, '2026-04-05', 'Unpaid')
+    (701, 2211120, 'Tuition Fee', 5000.00, '2026-01-05', 'Paid'),
+    (702, 2321121, 'Admission Fee', 3000.00, '2026-01-06', 'Paid'),
+    (703, 2431122, 'Tuition Fee', 5000.00, '2026-02-05', 'Pending'),
+    (704, 2511123, 'Exam Fee', 1500.00, '2026-03-01', 'Paid'),
+    (705, 2521124, 'Tuition Fee', 5000.00, '2026-04-05', 'Unpaid')
 ON CONFLICT (payment_id) DO NOTHING;
 
 INSERT INTO exam_log
@@ -107,5 +107,5 @@ ON CONFLICT (exam_id, deletion_datetime) DO NOTHING;
 INSERT INTO app_user (username, email, password_hash, role, teacher_id, student_id) VALUES
     ('demo_admin', 'admin@example.test', '$2b$10$j8DOy4SPp6h2K9I/5RDs0.NxLUppCJM0Mh1TPfaO/4Qd1BIu884Ki', 'admin', NULL, NULL),
     ('demo_teacher', 'teacher@example.test', '$2b$10$cjkBl9Ltdh0ZbscHJLzyYe/mGxDRHqLlX6gs/wkJMOf8WbIovnD0S', 'teacher', 4567, NULL),
-    ('demo_student', 'student@example.test', '$2b$10$OXKdjJljKfdIwlUqjUvkt.cl2rpgyDPmb4abt72GoVtaQS1dfAoN.', 'student', NULL, 2510006)
+    ('demo_student', 'student@example.test', '$2b$10$OXKdjJljKfdIwlUqjUvkt.cl2rpgyDPmb4abt72GoVtaQS1dfAoN.', 'student', NULL, 2211120)
 ON CONFLICT (username) DO NOTHING;
