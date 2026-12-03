@@ -158,6 +158,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS app_user_username_lower_idx
 CREATE UNIQUE INDEX IF NOT EXISTS app_user_email_lower_idx
     ON app_user (lower(email));
 
+CREATE TABLE IF NOT EXISTS pending_account (
+    user_id INTEGER PRIMARY KEY REFERENCES app_user(user_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    requested_role VARCHAR(10) NOT NULL CHECK (requested_role IN ('teacher', 'student')),
+    full_name VARCHAR(100) NOT NULL,
+    dob DATE,
+    gender VARCHAR(10) CHECK (gender IN ('Male', 'Female', 'Other')),
+    address VARCHAR(250),
+    admission_date DATE,
+    guardian_name VARCHAR(100),
+    guardian_phone VARCHAR(20),
+    class_id INTEGER REFERENCES school_class(class_id)
+        ON UPDATE CASCADE ON DELETE SET NULL,
+    status VARCHAR(20) CHECK (status IN ('Active', 'Inactive', 'Graduated')),
+    qualification VARCHAR(100),
+    specialization VARCHAR(100),
+    phone_number VARCHAR(20),
+    joining_date DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE OR REPLACE FUNCTION validate_attendance_enrollment()
 RETURNS TRIGGER
 LANGUAGE plpgsql

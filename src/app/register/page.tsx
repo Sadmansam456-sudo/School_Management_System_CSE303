@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { registerUser } from "@/backend/actions";
 import { getSession } from "@/backend/auth";
+import { query } from "@/backend/db";
+import { PendingProfileFields } from "@/app/components/PendingProfileFields";
 
 type RegisterPageProps = {
   searchParams: Promise<{ error?: string }>;
@@ -11,6 +13,11 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
   const session = await getSession();
   if (session) redirect("/dashboard");
   const params = await searchParams;
+  const classes = await query<{ class_id: number; class_name: string; section: string; academic_year: string }>(
+    `SELECT class_id, class_name, section, academic_year
+     FROM school_class
+     ORDER BY class_name, section`,
+  );
 
   return (
     <main className="login-page">
@@ -23,8 +30,8 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
           <p className="eyebrow light-eyebrow">Create your account</p>
           <h1>A better school day starts with the right people.</h1>
           <p className="intro-text">
-            Register with your own login details. An administrator will connect
-            your account to the correct school profile.
+            Register with your role and profile details. The profile will be created
+            only after an administrator approves the account.
           </p>
         </div>
         <div className="intro-foot">
@@ -71,6 +78,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
               maxLength={72}
               required
             />
+            <PendingProfileFields classes={classes} />
             <button className="button button-primary button-wide" type="submit">
               Create account <span aria-hidden="true">→</span>
             </button>

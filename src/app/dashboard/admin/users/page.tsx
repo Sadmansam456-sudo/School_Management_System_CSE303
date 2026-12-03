@@ -1,8 +1,10 @@
 import {
-  assignRegisteredAccount,
+  approvePendingAccount,
   createLinkedAccount,
+  rejectPendingAccount,
   updateAccountCredentials,
 } from "@/backend/actions";
+import { PendingProfileFields } from "@/app/components/PendingProfileFields";
 import { requireRole } from "@/backend/auth";
 import { query } from "@/backend/db";
 
@@ -17,6 +19,26 @@ type UserRecord = {
 
 type TeacherOption = { teacher_id: number; full_name: string };
 type StudentOption = { student_id: number; full_name: string };
+type PendingRecord = {
+  user_id: number;
+  username: string;
+  email: string;
+  requested_role: "student" | "teacher";
+  full_name: string;
+  dob: string | null;
+  gender: string | null;
+  address: string | null;
+  admission_date: string | null;
+  guardian_name: string | null;
+  guardian_phone: string | null;
+  class_id: number | null;
+  status: string | null;
+  qualification: string | null;
+  specialization: string | null;
+  phone_number: string | null;
+  joining_date: string | null;
+};
+type SchoolClass = { class_id: number; class_name: string; section: string; academic_year: string };
 
 type UsersPageProps = {
   searchParams: Promise<{ error?: string; saved?: string }>;
@@ -33,11 +55,27 @@ const errors: Record<string, string> = {
 export default async function AdminUsersPage({ searchParams }: UsersPageProps) {
   await requireRole("admin");
   const params = await searchParams;
-  const [users, teachers, students] = await Promise.all([
+  const [users, pendingAccounts, classes, teachers, students] = await Promise.all([
     query<UserRecord>(
       `SELECT user_id, username, email, role, teacher_id, student_id
        FROM app_user
        ORDER BY CASE role WHEN 'pending' THEN 0 ELSE 1 END, username`,
+    ),
+    query<PendingRecord>(
+      `SELECT u.user_id, u.username, u.email, pa.requested_role, pa.full_name,
+              pa.dob::text AS dob, pa.gender, pa.address, pa.admission_date::text AS admission_date,
+              pa.guardian_name, pa.guardian_phone, pa.class_id, pa.status,
+              pa.qualification, pa.specialization, pa.phone_number,
+              pa.joining_date::text AS joining_date
+       FROM app_user u
+       JOIN pending_account pa ON pa.user_id = u.user_id
+       WHERE u.role = 'pending'
+       ORDER BY u.username`,
+    ),
+    query<SchoolClass>(
+      `SELECT class_id, class_name, section, academic_year
+       FROM school_class
+       ORDER BY class_name, section`,
     ),
     query<TeacherOption>(
       `SELECT t.teacher_id, t.full_name
@@ -75,53 +113,63 @@ export default async function AdminUsersPage({ searchParams }: UsersPageProps) {
           {errors[params.error] ?? "The account could not be saved."}
         </div>
       )}
-      {params.saved === "created" && <div className="notice notice-success" role="status">Teacher/student login created.</div>}
-      {params.saved === "assigned" && <div className="notice notice-success" role="status">Registration linked to a school profile.</div>}
+      {params.saved === "pending" && <div className="notice notice-success" role="status">New account submitted for approval.</div>}
+      {params.saved === "approved" && <div className="notice notice-success" role="status">Account approved and the school profile was created.</div>}
+      {params.saved === "rejected" && <div className="notice notice-success" role="status">Pending account rejected and removed.</div>}
       {params.saved === "updated" && <div className="notice notice-success" role="status">Account details updated.</div>}
 
-      {pendingUsers.length > 0 && (
+      {pendingAccounts.length > 0 && (
         <section className="panel">
           <div className="panel-heading">
-            <div><p className="eyebrow">NEW REGISTRATIONS</p><h2>Review and link accounts</h2></div>
-            <span className="count-pill">{pendingUsers.length} pending</span>
+            <div><p className="eyebrow">NEW REGISTRATIONS</p><h2>Review and approve accounts</h2></div>
+            <span className="count-pill">{pendingAccounts.length} pending</span>
           </div>
           <div className="table-scroll">
             <table>
-              <thead><tr><th>Username</th><th>Email</th><th>Assign role</th><th>School profile</th><th>Action</th></tr></thead>
+              <thead><tr><th>Username</th><th>Email</th><th>Requested role</th><th>Profile details</th><th>Action</th></tr></thead>
               <tbody>
-                {pendingUsers.map((user) => (
-                  <tr key={user.user_id}>
-                    <td>{user.username}</td>
-                    <td>{user.email}</td>
-                    <td colSpan={3}>
-                      <form action={assignRegisteredAccount} className="account-inline-form">
-                        <input type="hidden" name="user_id" value={user.user_id} />
-                        <select name="role" aria-label={`Role for ${user.username}`} defaultValue="student">
-                          <option value="student">Student</option>
-                          <option value="teacher">Teacher</option>
-                        </select>
-                        <select name="profile_id" aria-label={`School profile for ${user.username}`} defaultValue="" required>
-                          <option value="" disabled>Choose profile</option>
-                          <optgroup label="Students">
-                            {students.map((student) => (
-                              <option key={student.student_id} value={`student:${student.student_id}`}>
-                                {student.student_id} · {student.full_name}
-                              </option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="Teachers">
-                            {teachers.map((teacher) => (
-                              <option key={teacher.teacher_id} value={`teacher:${teacher.teacher_id}`}>
-                                {teacher.teacher_id} · {teacher.full_name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        </select>
-                        <button className="button button-primary" type="submit">Approve</button>
-                      </form>
+                {pendingAccounts.map((pending) => (
+                  <tr key={pending.user_id}>
+                    <td><strong>{pending.username}</strong></td>
+                    <td>{pending.email}</td>
+                    <td><span className="status-badge">{pending.requested_role}</span></td>
+                    <td>
+                      <strong>{pending.full_name}</strong>
+                      {pending.requested_role === "student" ? (
+                        <small>{pending.dob} · {pending.gender} · {pending.status}</small>
+                      ) : (
+                        <small>Joining: {pending.joining_date}{pending.specialization ? ` · ${pending.specialization}` : ""}</small>
+                      )}
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <form action={approvePendingAccount}>
+                          <input type="hidden" name="user_id" value={pending.user_id} />
+                          <button className="button button-primary" type="submit">Approve</button>
+                        </form>
+                        <form action={rejectPendingAccount}>
+                          <input type="hidden" name="user_id" value={pending.user_id} />
+                          <button className="button button-outline" type="submit">Reject</button>
+                        </form>
+                      </div>
                     </td>
                   </tr>
                 ))}
+                {pendingUsers.some((user) => !pendingAccounts.some((pending) => pending.user_id === user.user_id)) &&
+                  pendingUsers.filter((user) => !pendingAccounts.some((pending) => pending.user_id === user.user_id)).map((user) => (
+                    <tr key={user.user_id}>
+                      <td><strong>{user.username}</strong></td>
+                      <td>{user.email}</td>
+                      <td><span className="status-badge">legacy</span></td>
+                      <td>Missing role-specific profile data</td>
+                      <td>
+                        <form action={rejectPendingAccount}>
+                          <input type="hidden" name="user_id" value={user.user_id} />
+                          <button className="button button-outline" type="submit">Reject</button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
@@ -130,50 +178,12 @@ export default async function AdminUsersPage({ searchParams }: UsersPageProps) {
 
       <section className="panel form-panel">
         <div className="panel-heading">
-          <div><p className="eyebrow">ADMIN PROVISIONING</p><h2>Create a linked login</h2></div>
+          <div><p className="eyebrow">ADMIN PROVISIONING</p><h2>Create a new account request</h2></div>
         </div>
         <form action={createLinkedAccount} className="student-form">
-          <div className="field">
-            <label htmlFor="account-role">Role</label>
-            <select id="account-role" name="role" defaultValue="student">
-              <option value="student">Student</option>
-              <option value="teacher">Teacher</option>
-            </select>
-          </div>
-          <div className="field field-wide">
-            <label htmlFor="profile_id">Student or teacher profile ID</label>
-            <select id="profile_id" name="profile_id" defaultValue="" required>
-              <option value="" disabled>Choose a school profile</option>
-              <optgroup label="Students">
-                {students.map((student) => (
-                  <option key={student.student_id} value={`student:${student.student_id}`}>
-                    {student.student_id} · {student.full_name}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Teachers">
-                {teachers.map((teacher) => (
-                  <option key={teacher.teacher_id} value={`teacher:${teacher.teacher_id}`}>
-                    {teacher.teacher_id} · {teacher.full_name}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="new-username">Username</label>
-            <input id="new-username" name="username" minLength={3} maxLength={32} required />
-          </div>
-          <div className="field">
-            <label htmlFor="new-email">Email</label>
-            <input id="new-email" name="email" type="email" maxLength={100} required />
-          </div>
-          <div className="field">
-            <label htmlFor="new-password">Password</label>
-            <input id="new-password" name="password" type="password" minLength={12} maxLength={72} required />
-          </div>
+          <PendingProfileFields classes={classes} includeAccountFields />
           <div className="form-actions">
-            <button className="button button-primary" type="submit">Create account <span aria-hidden="true">→</span></button>
+            <button className="button button-primary" type="submit">Submit for approval <span aria-hidden="true">→</span></button>
           </div>
         </form>
       </section>

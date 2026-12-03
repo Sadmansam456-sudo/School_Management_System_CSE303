@@ -17,6 +17,24 @@ type UserRow = {
   student_id: number | null;
 };
 
+type PendingAccountRow = {
+  user_id: number;
+  requested_role: "student" | "teacher";
+  full_name: string;
+  dob: string | null;
+  gender: string | null;
+  address: string | null;
+  admission_date: string | null;
+  guardian_name: string | null;
+  guardian_phone: string | null;
+  class_id: number | null;
+  status: string | null;
+  qualification: string | null;
+  specialization: string | null;
+  phone_number: string | null;
+  joining_date: string | null;
+};
+
 const attendanceStatuses = ["Present", "Absent", "Late", "Leave"] as const;
 
 function isUserRole(role: string): role is UserRole {
@@ -54,7 +72,45 @@ export async function registerUser(formData: FormData): Promise<void> {
   const username = field(formData, "username");
   const email = field(formData, "email").toLowerCase();
   const password = String(formData.get("password") ?? "");
-  if (!validUsername(username) || !validEmail(email) || !validPassword(password)) {
+  const role = field(formData, "role");
+  const fullName = field(formData, "full_name");
+  const classId = field(formData, "class_id") ? validRoleId(field(formData, "class_id")) : null;
+
+  if (
+    !validUsername(username) ||
+    !validEmail(email) ||
+    !validPassword(password) ||
+    (role !== "student" && role !== "teacher") ||
+    !fullName ||
+    fullName.length > 100 ||
+    (field(formData, "class_id") && !classId)
+  ) {
+    redirect("/register?error=invalid");
+  }
+
+  if (role === "student") {
+    const dob = field(formData, "dob");
+    const gender = field(formData, "gender");
+    const address = field(formData, "address");
+    const guardianName = field(formData, "guardian_name");
+    const guardianPhone = field(formData, "guardian_phone");
+    const admissionDate = field(formData, "admission_date");
+    const status = field(formData, "status");
+    if (
+      !isValidDate(dob) ||
+      !["Male", "Female", "Other"].includes(gender) ||
+      !address ||
+      address.length > 250 ||
+      !guardianName ||
+      guardianName.length > 100 ||
+      !guardianPhone ||
+      guardianPhone.length > 20 ||
+      !isValidDate(admissionDate) ||
+      !["Active", "Inactive", "Graduated"].includes(status)
+    ) {
+      redirect("/register?error=invalid");
+    }
+  } else if (!isValidDate(field(formData, "joining_date"))) {
     redirect("/register?error=invalid");
   }
 
@@ -67,11 +123,53 @@ export async function registerUser(formData: FormData): Promise<void> {
   if (existing.length) redirect("/register?error=exists");
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await query(
-    `INSERT INTO app_user (username, email, password_hash, role)
-     VALUES ($1, $2, $3, 'pending')`,
-    [username, email, passwordHash],
+  const sql = getSql();
+  await sql.transaction([
+    sql`INSERT INTO app_user (username, email, password_hash, role)
+        VALUES (${username}, ${email}, ${passwordHash}, 'pending')
+        RETURNING user_id`,
+  ]);
+  const created = await query<{ user_id: number }>(
+    "SELECT user_id FROM app_user WHERE lower(username) = lower($1) LIMIT 1",
+    [username],
   );
+  const userId = created[0]?.user_id;
+  if (!userId) redirect("/register?error=invalid");
+
+  if (role === "student") {
+    await query(
+      `INSERT INTO pending_account
+       (user_id, requested_role, full_name, dob, gender, address, admission_date,
+        guardian_name, guardian_phone, class_id, status)
+       VALUES ($1, 'student', $2, $3::date, $4, $5, $6::date, $7, $8, $9, $10)`,
+      [
+        userId,
+        fullName,
+        field(formData, "dob"),
+        field(formData, "gender"),
+        field(formData, "address"),
+        field(formData, "admission_date"),
+        field(formData, "guardian_name"),
+        field(formData, "guardian_phone"),
+        classId,
+        field(formData, "status"),
+      ],
+    );
+  } else {
+    await query(
+      `INSERT INTO pending_account
+       (user_id, requested_role, full_name, qualification, specialization, phone_number, joining_date)
+       VALUES ($1, 'teacher', $2, $3, $4, $5, $6::date)`,
+      [
+        userId,
+        fullName,
+        field(formData, "qualification") || null,
+        field(formData, "specialization") || null,
+        field(formData, "phone_number") || null,
+        field(formData, "joining_date"),
+      ],
+    );
+  }
   redirect("/login?registered=1");
 }
 
@@ -254,33 +352,43 @@ export async function deleteStudent(formData: FormData): Promise<void> {
 export async function createLinkedAccount(formData: FormData): Promise<void> {
   await requireRole("admin");
   const role = field(formData, "role");
-  const [profileRole, rawProfileId] = field(formData, "profile_id").split(":");
-  const profileId = validRoleId(rawProfileId ?? "");
   const username = field(formData, "username");
   const email = field(formData, "email").toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const fullName = field(formData, "full_name");
+  const classId = field(formData, "class_id") ? validRoleId(field(formData, "class_id")) : null;
   const destination = "/dashboard/admin/users";
 
   if (
     (role !== "teacher" && role !== "student") ||
-    profileRole !== role ||
-    !profileId ||
     !validUsername(username) ||
     !validEmail(email) ||
-    !validPassword(password)
+    !validPassword(password) ||
+    !fullName ||
+    fullName.length > 100 ||
+    (field(formData, "class_id") && !classId)
   ) {
     redirect(`${destination}?error=invalid`);
   }
 
-  const profile = role === "teacher"
-    ? await query<{ teacher_id: number }>("SELECT teacher_id FROM teacher WHERE teacher_id = $1", [profileId])
-    : await query<{ student_id: number }>("SELECT student_id FROM student WHERE student_id = $1", [profileId]);
-  if (!profile.length) redirect(`${destination}?error=profile`);
-
-  const linked = role === "teacher"
-    ? await query<{ user_id: number }>("SELECT user_id FROM app_user WHERE teacher_id = $1", [profileId])
-    : await query<{ user_id: number }>("SELECT user_id FROM app_user WHERE student_id = $1", [profileId]);
-  if (linked.length) redirect(`${destination}?error=linked`);
+  if (role === "student") {
+    if (
+      !isValidDate(field(formData, "dob")) ||
+      !["Male", "Female", "Other"].includes(field(formData, "gender")) ||
+      !field(formData, "address") ||
+      field(formData, "address").length > 250 ||
+      !field(formData, "guardian_name") ||
+      field(formData, "guardian_name").length > 100 ||
+      !field(formData, "guardian_phone") ||
+      field(formData, "guardian_phone").length > 20 ||
+      !isValidDate(field(formData, "admission_date")) ||
+      !["Active", "Inactive", "Graduated"].includes(field(formData, "status"))
+    ) {
+      redirect(`${destination}?error=invalid`);
+    }
+  } else if (!isValidDate(field(formData, "joining_date"))) {
+    redirect(`${destination}?error=invalid`);
+  }
 
   const existing = await query<{ user_id: number }>(
     `SELECT user_id FROM app_user
@@ -291,21 +399,152 @@ export async function createLinkedAccount(formData: FormData): Promise<void> {
   if (existing.length) redirect(`${destination}?error=exists`);
 
   const passwordHash = await bcrypt.hash(password, 12);
-  if (role === "teacher") {
+  await query(
+    `INSERT INTO app_user (username, email, password_hash, role)
+     VALUES ($1, $2, $3, 'pending')`,
+    [username, email, passwordHash],
+  );
+  const created = await query<{ user_id: number }>(
+    "SELECT user_id FROM app_user WHERE lower(username) = lower($1) LIMIT 1",
+    [username],
+  );
+  const userId = created[0]?.user_id;
+  if (!userId) redirect(`${destination}?error=invalid`);
+
+  if (role === "student") {
+    const dob = field(formData, "dob");
+    const gender = field(formData, "gender");
+    const address = field(formData, "address");
+    const guardianName = field(formData, "guardian_name");
+    const guardianPhone = field(formData, "guardian_phone");
+    const admissionDate = field(formData, "admission_date");
+    const status = field(formData, "status");
+    if (
+      !isValidDate(dob) ||
+      !["Male", "Female", "Other"].includes(gender) ||
+      !address ||
+      address.length > 250 ||
+      !guardianName ||
+      guardianName.length > 100 ||
+      !guardianPhone ||
+      !isValidDate(admissionDate) ||
+      !["Active", "Inactive", "Graduated"].includes(status)
+    ) {
+      redirect(`${destination}?error=invalid`);
+    }
     await query(
-      `INSERT INTO app_user (username, email, password_hash, role, teacher_id)
-       VALUES ($1, $2, $3, 'teacher', $4)`,
-      [username, email, passwordHash, profileId],
+      `INSERT INTO pending_account
+       (user_id, requested_role, full_name, dob, gender, address, admission_date,
+        guardian_name, guardian_phone, class_id, status)
+       VALUES ($1, 'student', $2, $3::date, $4, $5, $6::date, $7, $8, $9, $10)`,
+      [
+        userId, fullName, dob, gender, address, admissionDate,
+        guardianName, guardianPhone, classId, status,
+      ],
     );
   } else {
+    const joiningDate = field(formData, "joining_date");
+    if (!isValidDate(joiningDate)) redirect(`${destination}?error=invalid`);
     await query(
-      `INSERT INTO app_user (username, email, password_hash, role, student_id)
-       VALUES ($1, $2, $3, 'student', $4)`,
-      [username, email, passwordHash, profileId],
+      `INSERT INTO pending_account
+       (user_id, requested_role, full_name, qualification, specialization, phone_number, joining_date)
+       VALUES ($1, 'teacher', $2, $3, $4, $5, $6::date)`,
+      [
+        userId,
+        fullName,
+        field(formData, "qualification") || null,
+        field(formData, "specialization") || null,
+        field(formData, "phone_number") || null,
+        joiningDate,
+      ],
     );
   }
   revalidatePath(destination);
-  redirect(`${destination}?saved=created`);
+  redirect(`${destination}?saved=pending`);
+}
+
+export async function approvePendingAccount(formData: FormData): Promise<void> {
+  await requireRole("admin");
+  const userId = validRoleId(field(formData, "user_id"));
+  const destination = "/dashboard/admin/users";
+  if (!userId) redirect(`${destination}?error=invalid`);
+
+  const rows = await query<PendingAccountRow>(
+    `SELECT pa.*
+     FROM pending_account pa
+     JOIN app_user u ON u.user_id = pa.user_id
+     WHERE pa.user_id = $1 AND u.role = 'pending'`,
+    [userId],
+  );
+  const pending = rows[0];
+  if (!pending) redirect(`${destination}?error=notpending`);
+
+  const sql = getSql();
+  if (pending.requested_role === "student") {
+    if (
+      !pending.full_name ||
+      !pending.dob ||
+      !pending.gender ||
+      !pending.address ||
+      !pending.admission_date ||
+      !pending.guardian_name ||
+      !pending.guardian_phone ||
+      !pending.status
+    ) {
+      redirect(`${destination}?error=invalid`);
+    }
+    const next = await query<{ student_id: number }>(
+      "SELECT COALESCE(MAX(student_id), 0) + 1 AS student_id FROM student",
+    );
+    const studentId = next[0].student_id;
+    await sql.transaction([
+      sql`INSERT INTO student
+          (student_id, full_name, dob, gender, address, admission_date, status, class_id)
+          VALUES (${studentId}, ${pending.full_name}, ${pending.dob}, ${pending.gender},
+                  ${pending.address}, ${pending.admission_date}, ${pending.status}, ${pending.class_id})`,
+      sql`INSERT INTO guardian (student_id, guardian_name, guardian_phone)
+          VALUES (${studentId}, ${pending.guardian_name}, ${pending.guardian_phone})`,
+      sql`UPDATE app_user SET role = 'student', student_id = ${studentId}
+          WHERE user_id = ${userId} AND role = 'pending'`,
+      sql`DELETE FROM pending_account WHERE user_id = ${userId}`,
+    ]);
+  } else {
+    if (!pending.full_name || !pending.joining_date) {
+      redirect(`${destination}?error=invalid`);
+    }
+    const next = await query<{ teacher_id: number }>(
+      "SELECT COALESCE(MAX(teacher_id), 0) + 1 AS teacher_id FROM teacher",
+    );
+    const teacherId = next[0].teacher_id;
+    await sql.transaction([
+      sql`INSERT INTO teacher
+          (teacher_id, full_name, qualification, specialization, phone_number, email, joining_date)
+          VALUES (${teacherId}, ${pending.full_name}, ${pending.qualification},
+                  ${pending.specialization}, ${pending.phone_number},
+                  (SELECT email FROM app_user WHERE user_id = ${userId}),
+                  ${pending.joining_date})`,
+      sql`UPDATE app_user SET role = 'teacher', teacher_id = ${teacherId}
+          WHERE user_id = ${userId} AND role = 'pending'`,
+      sql`DELETE FROM pending_account WHERE user_id = ${userId}`,
+    ]);
+  }
+
+  revalidatePath(destination);
+  revalidatePath("/dashboard/admin/students");
+  redirect(`${destination}?saved=approved`);
+}
+
+export async function rejectPendingAccount(formData: FormData): Promise<void> {
+  await requireRole("admin");
+  const userId = validRoleId(field(formData, "user_id"));
+  if (!userId) redirect("/dashboard/admin/users?error=invalid");
+  await query(
+    `DELETE FROM app_user
+     WHERE user_id = $1 AND role = 'pending'`,
+    [userId],
+  );
+  revalidatePath("/dashboard/admin/users");
+  redirect("/dashboard/admin/users?saved=rejected");
 }
 
 export async function assignRegisteredAccount(formData: FormData): Promise<void> {
